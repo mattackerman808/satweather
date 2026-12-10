@@ -92,6 +92,42 @@ def test_search_and_detail(db, tmp_path):
     assert d["vtec"][0]["name"] == "Severe Thunderstorm Warning"
     assert d["segments"][0]["polygon"]["type"] == "Polygon"
     assert c.get("/api/products", params={"category": "observation"}).json()["items"]
+    assert isinstance(c.get("/api/health").json()["ingest"]["last_age_s"], int)
+
+
+def test_products_by_zone(db):
+    """?ugc= widens its window (3 days, 30, all) until a page is full, and pages back."""
+    from fastapi.testclient import TestClient
+
+    from satweather.api.app import app
+
+    ages = [200 * 24, 40 * 24, 10 * 24, 24, 1]  # hours; inserted oldest first, as ingest does
+    with db.begin() as conn:
+        for i, age in enumerate(ages + [2]):
+            sid = conn.execute(text("INSERT INTO source_file (name, kind, size, mtime, status)"
+                                    " VALUES (:n, 'emwin_text', 1, now(), 'ok') RETURNING id"), {"n": f"z{i}"}).scalar()
+            pid = conn.execute(text(
+                "INSERT INTO text_product (source_file_id, wmo, cccc, awips, nnn, office, received, priority, title,"
+                " category, raw) VALUES (:s, 'FPUS56', 'KMTR', 'ZFPMTR', 'ZFP', 'MTR',"
+                " now() - make_interval(hours => :age), 3, :t, 'forecast', 'r') RETURNING id"),
+                {"s": sid, "age": age, "t": f"age {age}"}).scalar()
+            ugcs = ["CAZ509", "CAZ508"] if i < len(ages) else ["CAZ999"]
+            conn.execute(text("INSERT INTO product_segment (product_id, seq, ugcs, headlines, body)"
+                              " VALUES (:p, 1, :u, '{}', 'b')"), {"p": pid, "u": ugcs})
+    c = TestClient(app)
+
+    def page(**p):
+        r = c.get("/api/products", params={"ugc": "caz508", **p}).json()
+        return [i["title"] for i in r["items"]], r["next"]
+
+    assert page(limit=2)[0] == ["age 1", "age 24"]                       # 3 days
+    titles, nxt = page(limit=3)
+    assert titles == ["age 1", "age 24", "age 240"]                     # 30 days
+    assert page(limit=3, **nxt) == (["age 960", "age 4800"], None)      # all, from `before`
+    assert page(limit=10)[0] == [f"age {a}" for a in reversed(ages)]
+    assert page(limit=10, nnn="AFD")[0] == []
+    assert c.get("/api/products", params={"ugc": "CAZ999"}).json()["items"][0]["title"] == "age 2"
+    assert c.get("/api/products", params={"ugc": "XXZ000"}).json()["items"] == []
 
 
 def test_warning_state_follows_vtec(db, tmp_path):

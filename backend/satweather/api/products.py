@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import text
@@ -38,6 +38,22 @@ def product_types(hours: int = Query(24, ge=1, le=24 * 30)) -> list[dict]:
         return [{**r, "name": describe(r["nnn"])[0]} for r in rows]
 
 
+# Days before `before` (or now) that a zone's products are looked for in,
+# widening until a page is full; None is the whole history. Finding a zone's
+# segments through the GIN index means reading each one from the data disk,
+# and a busy zone has thousands, so the bound keeps it to the recent ones
+# (a busy zone fills a page in 3 days; a quiet one has few to read).
+_UGC_WINDOWS = (3, 30, None)
+
+
+def _first_id_after(conn, t: datetime) -> int | None:
+    """The id of the first product received after `t`. Ingest stores files
+    in receive order, so ids rise with `received`; callers subtract a few
+    hours' margin for files that settle late (as zones._since_id)."""
+    return conn.execute(text(
+        "SELECT id FROM text_product WHERE received > :t ORDER BY received, id LIMIT 1"), {"t": t}).scalar()
+
+
 @router.get("/products")
 def list_products(
     q: str | None = None,
@@ -68,7 +84,9 @@ def list_products(
         where.append("awips = :awips")
         params["awips"] = awips.upper()
     if ugc:
-        where.append("EXISTS (SELECT 1 FROM product_segment s WHERE s.product_id = p.id AND :ugc = ANY(s.ugcs))")
+        # With the GIN index (@>, not = ANY) and a product_id bound; see _UGC_WINDOWS.
+        where.append("p.id IN (SELECT product_id FROM product_segment"
+                     " WHERE ugcs @> ARRAY[CAST(:ugc AS text)] AND product_id >= :lo)")
         params["ugc"] = ugc.upper()
     if before is not None:
         where.append("(received, id) < (:before, :before_id)")
@@ -89,7 +107,20 @@ def list_products(
         LIMIT :limit
     """
     with get_engine().connect() as conn:
-        items = [dict(r) for r in conn.execute(text(sql), params).mappings()]
+        def run(lo: int | None = None) -> list[dict]:
+            return [dict(r) for r in conn.execute(text(sql), {**params, "lo": lo}).mappings()]
+
+        if not ugc:
+            items = run()
+        else:
+            for days in _UGC_WINDOWS:
+                lo = 0 if days is None else _first_id_after(
+                    conn, (before or datetime.now(UTC)) - timedelta(days=days, hours=6))
+                if lo is None:  # nothing received since then: widen
+                    continue
+                items = run(lo)
+                if len(items) == limit:
+                    break
     nxt = None
     if len(items) == limit:
         nxt = {"before": items[-1]["received"].isoformat(), "before_id": items[-1]["id"]}
