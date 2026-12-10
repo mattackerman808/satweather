@@ -41,8 +41,9 @@ def health() -> dict:
             # before the first file (or before migration 0002).
             lag = conn.execute(
                 text(
-                    "SELECT extract(epoch FROM now() - max(ingested_at))::int FROM source_file"
-                    " WHERE ingested_at > now() - interval '1 day'"
+                    # The newest row by id: ingested_at has no index (as /api/metrics).
+                    "SELECT extract(epoch FROM now() - ingested_at)::int FROM source_file"
+                    " ORDER BY id DESC LIMIT 1"
                     if conn.execute(text("SELECT to_regclass('source_file')")).scalar()
                     else "SELECT NULL"
                 )
