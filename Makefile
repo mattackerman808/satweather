@@ -25,7 +25,9 @@
 # needs. The next deb from CI replaces whatever was pushed.
 #
 # `make remote-test` runs the backend tests on $(HOST) before a push: its
-# own venv under $(TEST_DIR) (pip reruns when pyproject.toml changes), as
+# own venv under $(TEST_DIR) (pip reruns when pyproject.toml changes;
+# /var/cache because systemd-tmpfiles ages files out of /var/tmp and /tmp,
+# which left a venv half deleted), as
 # the postgres superuser (PostGIS is not a trusted extension, and the DB
 # tests recreate it) against satweather_test, never the live database.
 
@@ -35,7 +37,7 @@ BUILD_DIR := build
 ROOT      := $(BUILD_DIR)/satweather_$(VERSION)_all
 NPM       ?= npm
 HOST      ?= satweather
-TEST_DIR  ?= /var/tmp/satweather-test
+TEST_DIR  ?= /var/cache/satweather-test
 
 .PHONY: all deb web test push remote-test publish clean
 
@@ -77,6 +79,7 @@ push:
 		systemctl is-active satweather-api satweather-ingest satweather-imaging || true'
 
 remote-test:
+	ssh $(HOST) 'sudo install -d -o "$$(id -un)" -g "$$(id -gn)" $(TEST_DIR)'
 	rsync -rlt --mkpath --delete --exclude __pycache__ --exclude '*.pyc' --exclude .venv --exclude '*.egg-info' \
 		backend/ $(HOST):$(TEST_DIR)/backend/
 	ssh $(HOST) 'set -e; cd $(TEST_DIR); \
