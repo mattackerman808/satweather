@@ -1,8 +1,7 @@
 // Opened inside another site: Tachbase's Weather page frames
-// /live?embed=tachbase. The landing page introduces satweather to a
-// first-time visitor; inside the host it's a detour, so there "/" and the
-// brand go to /live instead. The flag is kept for the tab's session because
-// in-app links drop the query string.
+// /live?embed=tachbase. Inside the host "/" and the brand go to /live, the
+// page it frames, instead of the forecast. The flag is kept for the tab's
+// session because in-app links drop the query string.
 //
 // The host also passes its theme so the frame looks like part of it:
 // bg, panel, line, text, muted, accent, ok, bad as hex without the '#'
@@ -67,7 +66,7 @@ function luminance(hex: string): number {
 }
 
 export const embedded = detect();
-export const home = embedded ? "/live" : "/";
+export const home = embedded ? "/live" : "/forecast";
 
 const theme = embedded ? readTheme() : {};
 export const scheme: "dark" | "light" = theme.bg && luminance(theme.bg) > 0.5 ? "light" : "dark";
