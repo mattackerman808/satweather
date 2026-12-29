@@ -1,8 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
-import { embedded, home } from "./embed";
+import { home } from "./embed";
 import StatusBadge from "./StatusBadge";
-import LandingView from "./views/LandingView";
 import LiveView from "./views/LiveView";
 import TextView from "./views/TextView";
 
@@ -52,7 +51,7 @@ export default function App() {
       </header>
       <main>
         <Routes>
-          <Route path="/" element={embedded ? <Navigate to="/live" replace /> : <LandingView />} />
+          <Route path="/" element={<Navigate to={home} replace />} />
           <Route path="/live" element={<LiveView />} />
           {/* key: a fresh instance per group, not one reused across the two routes */}
           <Route path="/satellite" element={<Suspense fallback={null}><LoopView key="satellite" group="satellite" /></Suspense>} />
