@@ -1,20 +1,20 @@
 import { useEffect, useState } from "react";
-import { api, ago, type LlmResult, type PlainAfd } from "../api";
+import { api, ago, type LlmResult, type PlainEnglish } from "../api";
 
-// An Area Forecast Discussion as the forecasters wrote it, or rewritten in
-// plain English by the local LLM (white's model, on the LAN; with a glossary
-// of the jargon). The rewrite is made on first request (~30 s) and cached per
-// product for everyone. While it is being written the forecasters' text is
+// A discussion or a hazard bulletin as the forecasters wrote it, or rewritten
+// in plain English by the local LLM (white's model, on the LAN; with a glossary
+// of the jargon). The rewrite is made on first request (up to ~30 s) and cached
+// per product for everyone. While it is being written the forecasters' text is
 // one click away, and the Plain English tab shows its progress; once asked
 // for, the rewrite keeps loading even while the reader is on the text.
-export default function AfdText(props: { id: number; raw: string; start?: "raw" | "plain" }) {
-  return <Afd key={props.id} {...props} />;
+export default function PlainText(props: { id: number; raw: string; start?: "raw" | "plain" }) {
+  return <Switch key={props.id} {...props} />;
 }
 
-function Afd({ id, raw, start = "raw" }: { id: number; raw: string; start?: "raw" | "plain" }) {
+function Switch({ id, raw, start = "raw" }: { id: number; raw: string; start?: "raw" | "plain" }) {
   const [mode, setMode] = useState<"raw" | "plain">(start);
   const [want, setWant] = useState(start === "plain");  // the rewrite has been asked for
-  const [plain, setPlain] = useState<LlmResult<PlainAfd> | null>(null);
+  const [plain, setPlain] = useState<LlmResult<PlainEnglish> | null>(null);
   const [since, setSince] = useState(() => Date.now());
 
   useEffect(() => { if (mode === "plain") setWant(true); }, [mode]);
@@ -32,7 +32,9 @@ function Afd({ id, raw, start = "raw" }: { id: number; raw: string; start?: "raw
         if (r.status === "pending" && tries < 30) timer = setTimeout(() => load(tries + 1), 4000);
       }).catch(() => !stale && setPlain({ status: "unavailable", content: null }));
     };
-    load(0);
+    // Not at once: clicking through a stack of alerts shouldn't have the model
+    // write up each one passed on the way.
+    timer = setTimeout(() => load(0), 400);
     return () => { stale = true; clearTimeout(timer); };
   }, [want, id]);
 
@@ -40,7 +42,7 @@ function Afd({ id, raw, start = "raw" }: { id: number; raw: string; start?: "raw
   const ready = plain?.status === "ready" && !!plain.content;
 
   return (
-    <div className="afdtext">
+    <div className="plaintext">
       <div className="seg" role="tablist">
         <button role="tab" aria-selected={mode === "raw"} className={mode === "raw" ? "on" : ""}
           onClick={() => setMode("raw")}>Forecasters' text</button>
@@ -72,15 +74,15 @@ function Elapsed({ since }: { since: number }) {
 }
 
 function Plain({ r, since, raw, showRaw }: {
-  r: LlmResult<PlainAfd> | null; since: number; raw: string; showRaw: () => void;
+  r: LlmResult<PlainEnglish> | null; since: number; raw: string; showRaw: () => void;
 }) {
   if (!r || r.status === "pending") {
     return (
       <div className="aiprogress">
         <p className="aiwait"><span className="spinner" aria-hidden />
           <span>Writing a plain-English version with a local AI model, on our own server (nothing is sent to an
-            outside service). <b><Elapsed since={since} /></b> so far; it usually takes about half a minute, and is
-            then saved for everyone who reads this discussion.</span></p>
+            outside service). <b><Elapsed since={since} /></b> so far; it usually takes up to half a minute, and is
+            then saved for everyone who reads this one.</span></p>
         <button className="linkish" onClick={showRaw}>Read the forecasters' text meanwhile →</button>
       </div>
     );
@@ -98,7 +100,7 @@ function Plain({ r, since, raw, showRaw }: {
   }
   const c = r.content;
   return (
-    <div className="plainafd">
+    <div className="plainenglish">
       <p className="ainote">Rewritten by a local AI model from the forecasters' text{r.created ? `, ${ago(r.created)}` : ""}.
         The original is the authority.</p>
       {c.sections.map((s, i) => (

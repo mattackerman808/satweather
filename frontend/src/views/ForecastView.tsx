@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { ago, api, fmtTime, type Forecast, type LlmResult, type OutlookText } from "../api";
 import { useLiveEvents } from "../events";
 import PlaceSearch from "../map/PlaceSearch";
-import AfdText from "../wx/AfdText";
+import PlainText from "../wx/PlainText";
 import { DayStrip } from "../wx/DayStrip";
 import ForecastCharts from "../wx/ForecastCharts";
 import { ZoneForecastText } from "../wx/ZonePanel";
@@ -164,7 +164,7 @@ function Body({ f }: { f: Forecast }) {
         {f.afd && (
           <section className="card">
             <h3>Forecasters' discussion <span className="dim">{f.afd.awips} · {ago(f.afd.issued ?? f.afd.received)}</span></h3>
-            {afdRaw ? <AfdText id={f.afd.id} raw={afdRaw} start={f.llm.enabled ? "plain" : "raw"} /> : <p className="dim">Loading…</p>}
+            {afdRaw ? <PlainText id={f.afd.id} raw={afdRaw} start={f.llm.enabled ? "plain" : "raw"} /> : <p className="dim">Loading…</p>}
           </section>
         )}
         {f.forecast && (

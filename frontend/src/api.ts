@@ -50,6 +50,7 @@ export type ProductDetail = ProductSummary & {
   filename: string;
   orig_path: string;
   type_name: string;
+  plain: boolean; // has a plain-English rewrite (api.plain)
   segments: Segment[];
   vtec: Vtec[];
   metar_count: number;
@@ -164,7 +165,7 @@ export type OutlookText = { headline: string; summary: string; trends: string[];
   beyond_day7?: string; confidence?: string };
 export type LlmResult<T> = { status: "ready" | "pending" | "unavailable" | "failed" | "none"; content: T | null;
   model?: string; created?: string; stale?: boolean };
-export type PlainAfd = { sections: { title: string; text: string }[]; glossary: { term: string; meaning: string }[] };
+export type PlainEnglish = { sections: { title: string; text: string }[]; glossary: { term: string; meaning: string }[] };
 
 export type Filters = { q?: string; category?: string[]; nnn?: string[]; office?: string; ugc?: string };
 
@@ -197,7 +198,7 @@ export const api = {
     get<Place[]>("/api/places", { q, near: near?.map((x) => x.toFixed(3)).join(",") }),
   forecast: (lon: number, lat: number) => get<Forecast>("/api/forecast", { lon, lat }),
   outlook: (lon: number, lat: number) => get<LlmResult<OutlookText>>("/api/forecast/outlook", { lon, lat }),
-  plain: (id: number) => get<LlmResult<PlainAfd>>(`/api/products/${id}/plain`),
+  plain: (id: number) => get<LlmResult<PlainEnglish>>(`/api/products/${id}/plain`),
   signal: (hours: number) => get<SignalData>("/api/signal", { hours }),
   tropical: () => get<{ storms: Storm[]; sectors: Sector[] }>("/api/tropical/active"),
   outlooks: () => get<Outlook[]>("/api/tropical/outlooks"),

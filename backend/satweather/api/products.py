@@ -8,10 +8,12 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import text
 
+from satweather import llm
 from satweather.catalog import CATEGORIES, describe
 from satweather.config import get_settings
 from satweather.emwin import archived_path
 from satweather.db import get_engine
+from satweather.plain_llm import offered
 
 router = APIRouter(prefix="/api")
 
@@ -198,6 +200,8 @@ def get_product(pid: int) -> dict:
         archived_path(p["filename"], p["mtime"].timestamp()))
     del out["mtime"]
     out["type_name"] = describe(p["nnn"])[0]
+    # Whether /plain will rewrite it.
+    out["plain"] = llm.enabled() and (p["nnn"] == "AFD" or offered(p["nnn"], p["awips"], p["raw"]))
     out["segments"] = [
         {**dict(s), "polygon": json.loads(s["polygon"]) if s["polygon"] else None} for s in segs
     ]

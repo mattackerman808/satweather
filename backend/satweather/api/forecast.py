@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import text
 
 from satweather import forecast_llm as fl
-from satweather import cpc, llm, pfm
+from satweather import cpc, llm, pfm, plain_llm
 from satweather.api.zones import zone_at
 from satweather.db import get_engine
 
@@ -136,16 +136,24 @@ def outlook(lon: float = Query(ge=-180, le=180), lat: float = Query(ge=-90, le=9
 
 @router.get("/products/{pid}/plain")
 def plain(pid: int) -> dict:
-    """An AFD rewritten in plain English with a glossary (LLM; cached per product)."""
+    """An AFD or a hazard bulletin rewritten in plain English with a glossary
+    (LLM; cached per product)."""
     with get_engine().connect() as conn:
-        r = conn.execute(text("SELECT nnn, raw FROM text_product WHERE id = :i"), {"i": pid}).mappings().first()
+        r = conn.execute(text("SELECT nnn, awips, raw FROM text_product WHERE id = :i"), {"i": pid}).mappings().first()
     if r is None:
         raise HTTPException(404, "no such product")
-    if r["nnn"] != "AFD":
-        raise HTTPException(400, "plain English is only for Area Forecast Discussions")
+    alert = plain_llm.offered(r["nnn"], r["awips"], r["raw"])
+    if not alert and r["nnn"] != "AFD":
+        raise HTTPException(400, "no plain English for this type of product")
     if not llm.enabled():
         return {"status": "unavailable", "content": None}
     raw = r["raw"]
+    if alert:
+        src = plain_llm.clean(raw)
+        return pfm.jsonable(llm.cached(
+            "alert", str(pid), [pid, plain_llm.PROMPT_VERSION],
+            lambda: (plain_llm.SYSTEM, src, llm.numbers_in(src)),
+            lambda c: plain_llm.validate(c, src), max_tokens=4000))
 
     def build():
         return fl.AFD_SYSTEM, raw, llm.numbers_in(raw)
