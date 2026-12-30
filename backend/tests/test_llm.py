@@ -62,6 +62,37 @@ def test_disabled_without_url(monkeypatch):
         get_settings.cache_clear()
 
 
+def test_generations_are_capped(monkeypatch):
+    """With every slot busy a request is told to come back, and takes no connection to write with."""
+    class Eng:
+        def connect(self):
+            return self
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def execute(self, *a):
+            return self
+        def mappings(self):
+            return self
+        def first(self):
+            return None
+
+    monkeypatch.setattr(llm, "get_engine", Eng)
+    monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "_slots", llm.threading.BoundedSemaphore(1))
+    ran = []
+
+    def generate(*a):
+        ran.append(llm.cached("alert", "2", [2], lambda: None))
+        return {"status": "ready"}
+
+    monkeypatch.setattr(llm, "_generate", generate)
+    assert llm.cached("alert", "1", [1], lambda: None) == {"status": "ready"}
+    assert ran == [{"status": "pending", "content": None}]
+    assert llm._slots.acquire(blocking=False)  # given back afterwards
+
+
 def test_afd_sections_drop_aviation_and_marine():
     s = fl.afd_sections(_text("*-AFDAJKAK.TXT"))
     assert ".SYNOPSIS" in s and ".SHORT TERM" in s and ".LONG TERM" in s

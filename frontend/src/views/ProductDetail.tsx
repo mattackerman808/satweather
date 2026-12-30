@@ -130,7 +130,7 @@ export default function ProductDetail({ id, embedded = false, onShowOnMap }:
         <span>Full text</span>
         <a href={`/orig/${p.orig_path}`} download>original file</a>
       </div>
-      {p.plain ? <PlainText id={p.id} raw={p.raw} /> : <pre className="raw">{p.raw}</pre>}
+      {p.plain ? <PlainText id={p.id} raw={p.raw} start="plain" /> : <pre className="raw">{p.raw}</pre>}
     </article>
   );
 }

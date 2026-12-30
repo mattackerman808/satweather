@@ -20,6 +20,7 @@ import hashlib
 import json
 import logging
 import re
+import threading
 import time
 from collections.abc import Callable
 
@@ -33,6 +34,11 @@ log = logging.getLogger(__name__)
 
 _avail: tuple[float, bool] | None = None
 AVAIL_S = 60
+
+# Generations running at once in this process. Each holds a database
+# connection while the model writes (its advisory lock), and the API shares
+# one small pool: opening many products must not starve everything else.
+_slots = threading.BoundedSemaphore(3)
 
 
 def enabled() -> bool:
@@ -141,8 +147,16 @@ def cached(kind: str, key: str, inputs: list, build: Callable[[], tuple[str, str
             return {"status": "ready", "stale": True, "content": row["content"], "model": row["model"],
                     "created": row["created"]}
         return {"status": "unavailable", "content": None}
+    if not _slots.acquire(blocking=False):
+        return {"status": "pending", "content": None}  # the client asks again shortly
+    try:
+        return _generate(kind, key, h, build, validate, max_tokens)
+    finally:
+        _slots.release()
 
-    with eng.begin() as conn:
+
+def _generate(kind: str, key: str, h: str, build, validate, max_tokens: int) -> dict:
+    with get_engine().begin() as conn:
         got = conn.execute(text("SELECT pg_try_advisory_xact_lock(hashtext(:k))"), {"k": f"llm:{kind}:{key}"}).scalar()
         if not got:
             return {"status": "pending", "content": None}

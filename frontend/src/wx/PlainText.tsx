@@ -32,7 +32,9 @@ function Switch({ id, raw, start = "raw" }: { id: number; raw: string; start?: "
         if (r.status === "pending" && tries < 30) timer = setTimeout(() => load(tries + 1), 4000);
       }).catch(() => !stale && setPlain({ status: "unavailable", content: null }));
     };
-    load(0);
+    // Not at once: clicking through a stack of alerts shouldn't have the model
+    // write up each one passed on the way.
+    timer = setTimeout(() => load(0), 400);
     return () => { stale = true; clearTimeout(timer); };
   }, [want, id]);
 
