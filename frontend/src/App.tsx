@@ -16,9 +16,9 @@ const ForecastView = lazy(() => import("./views/ForecastView"));
 // The product pages (/text, /text/<id>) have no tab: every product link
 // leads there, and the Live feed covers browsing what's arriving.
 const NAV = [
-  { to: "/forecast", label: "Forecast" },
-  { to: "/map", label: "Map" },
   { to: "/satellite", label: "Satellite" },
+  { to: "/map", label: "Map" },
+  { to: "/forecast", label: "Forecast" },
   { to: "/radar", label: "Radar & charts" },
   { to: "/tropical", label: "Tropical & Meso" },
   { to: "/live", label: "Live" },
