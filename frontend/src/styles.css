@@ -230,6 +230,7 @@ button { font: inherit; color: inherit; }
 .catkey { display: flex; gap: 10px; margin-top: 4px; color: var(--muted); font-size: 11.5px; }
 .catkey > span { display: flex; align-items: center; gap: 4px; }
 .legend { overflow-y: auto; }
+.keybtn { display: block; margin-top: 6px; font-size: 12px; }
 .legend-row { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
 .legend-row .n { margin-left: auto; }
 .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }

@@ -132,6 +132,10 @@ export default function MapView() {
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [nWarn, setNWarn] = useState(0);
+  // The warning colours' key: folded away (clicking the map names what is
+  // there), and only for what is in view.
+  const [showKey, setShowKey] = useState(false);
   const [legend, setLegend] = useState<Legend>([]);
   const [counts, setCounts] = useState({ stations: 0, pireps: 0 });
   const [layers, setLayers] = useState<Layers>({ warnings: true, discussions: true, stations: true, pireps: true });
@@ -173,14 +177,7 @@ export default function MapView() {
     api.warnings().then((fc) => {
       alertData.current.warnings = fc;
       (mapRef.current?.getSource("warnings") as GeoJSONSource | undefined)?.setData(fc);
-      const m = new Map<string, Legend[number]>();
-      for (const f of fc.features) {
-        const p = f.properties as { name: string; color: string };
-        const e = m.get(p.name) ?? { ...p, n: 0 };
-        e.n++;
-        m.set(p.name, e);
-      }
-      setLegend([...m.values()].sort((a, b) => b.n - a.n));
+      setNWarn(fc.features.length);
     });
   }), []);
 
@@ -347,6 +344,26 @@ export default function MapView() {
       for (const id of ids) map.setLayoutProperty(id, "visibility", layers[k as keyof Layers] ? "visible" : "none");
   }, [ready, layers]);
 
+  // "idle" comes after every move and every refresh of the warnings.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !showKey || !layers.warnings) return;
+    const update = () => {
+      const seen = new Map(map.queryRenderedFeatures({ layers: ["warnings-fill"] })
+        .map((f) => [f.properties.key as string, f.properties as { name: string; color: string }]));
+      const m = new Map<string, Legend[number]>();
+      for (const { name, color } of seen.values()) {
+        const e = m.get(name) ?? { name, color, n: 0 };
+        e.n++;
+        m.set(name, e);
+      }
+      setLegend([...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)));
+    };
+    update();
+    map.on("idle", update);
+    return () => { map.off("idle", update); };
+  }, [ready, showKey, layers.warnings]);
+
   // Outline a product's polygon (and fly to it) when it is the one open.
   const focusSeq = useRef(0); // a slow answer must not outline over a newer pick
   const showProduct = useCallback((id: number, fly: boolean) => {
@@ -448,7 +465,7 @@ export default function MapView() {
             {(["warnings", "discussions", "stations", "pireps"] as const).map((k) => (
               <label key={k}>
                 <input type="checkbox" checked={layers[k]} onChange={(e) => setLayers({ ...layers, [k]: e.target.checked })} />
-                {k === "warnings" ? `Warnings (${legend.reduce((a, l) => a + l.n, 0)})`
+                {k === "warnings" ? `Warnings (${nWarn})`
                   : k === "discussions" ? `Mesoscale discussions (${nDisc})`
                   : k === "stations" ? `METAR stations (${counts.stations} in view)` : `PIREPs (${counts.pireps})`}
               </label>
@@ -460,9 +477,15 @@ export default function MapView() {
                 ))}
               </div>
             )}
+            {layers.warnings && nWarn > 0 && (
+              <button className="linkbtn keybtn" onClick={() => setShowKey((v) => !v)} aria-expanded={showKey}>
+                {showKey ? "▾" : "▸"} Warning colors
+              </button>
+            )}
           </div>
-          {layers.warnings && legend.length > 0 && (
+          {layers.warnings && nWarn > 0 && showKey && (
             <div className="legend">
+              {legend.length === 0 && <span className="dim">No warnings in view</span>}
               {legend.map((l) => (
                 <div key={l.name} className="legend-row">
                   <span className="sw" style={{ background: l.color }} />
