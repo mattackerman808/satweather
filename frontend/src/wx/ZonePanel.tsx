@@ -111,7 +111,7 @@ export default function ZonePanel({ lon, lat, onOpen, onZone }: {
           <h3>In effect here</h3>
           {d.hazards.map((h) => (
             <button key={`${h.office}.${h.phenomena}.${h.significance}.${h.etn}`} className="pick"
-              onClick={() => onOpen({ kind: "product", id: h.product_id })}>
+              onClick={() => onOpen({ kind: "product", id: h.product_id, at: [lon, lat] })}>
               <span className="sw" style={{ background: h.color }} /> {h.name}
               <span className="dim">{h.ends ? `until ${fmtTime(h.ends)}` : ""}</span>
             </button>

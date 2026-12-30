@@ -258,6 +258,9 @@ button { font: inherit; color: inherit; }
 .pick { display: flex; align-items: center; gap: 8px; text-align: left; background: var(--card); border: 1px solid var(--line);
   border-radius: 6px; padding: 8px 10px; cursor: pointer; }
 .pick:hover { background: var(--sel-2); }
+.pick.on { background: var(--sel); border-color: var(--edge); }
+.picklist .pick { padding: 6px 10px; font-size: 14px; }
+.picklist .dim { margin-left: auto; white-space: nowrap; font-size: 12px; }
 .linkbtn { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; font-size: inherit; }
 
 /* ── decoded weather ── */
@@ -486,7 +489,7 @@ button { font: inherit; color: inherit; }
 .aiprogress .aiwait b { color: var(--text); font-variant-numeric: tabular-nums; }
 .linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: 14px; }
 .linkish:hover { text-decoration: underline; }
-.afdtext .ainote { margin: 0 0 8px; }
+.plaintext .ainote { margin: 0 0 8px; }
 
 /* Day panels */
 .daystrip { margin-bottom: 14px; }
@@ -554,10 +557,10 @@ button { font: inherit; color: inherit; }
 .fctext .card { overflow: visible; margin: 0; }
 .fctext .card > a { color: var(--accent); font-size: 13px; }
 .fcnational { max-width: 700px; }
-.afdtext .seg { margin-bottom: 10px; }
-.afdtext .raw { max-height: 70vh; overflow: auto; }
-.plainafd h4 { margin: 12px 0 4px; font-size: 14px; }
-.plainafd p { margin: 0 0 8px; font-size: 14px; line-height: 1.5; }
+.plaintext .seg { margin-bottom: 10px; }
+.plaintext .raw { max-height: 70vh; overflow: auto; }
+.plainenglish h4 { margin: 12px 0 4px; font-size: 14px; }
+.plainenglish p { white-space: pre-line; margin: 0 0 8px; font-size: 14px; line-height: 1.5; }
 .glossary summary { cursor: pointer; color: var(--accent); font-size: 13px; margin-top: 8px; }
 .glossary dl { display: grid; gap: 6px; margin: 8px 0 0; font-size: 13px; }
 .glossary dt { font-weight: 600; }

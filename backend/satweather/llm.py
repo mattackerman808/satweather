@@ -1,9 +1,10 @@
 """The local LLM: vLLM's OpenAI-compatible API on white (salt/vllm).
 
 Used only for wording, never for numbers: the Forecast tab's outlook and
-the plain-English AFD (forecast_llm.py) are written from NWS products we
-hand it, and every temperature in what comes back must appear in those
-products (`check_numbers`), or the output is thrown away.
+the plain-English AFD (forecast_llm.py) and hazard bulletins (plain_llm.py)
+are written from NWS products we hand it, and every temperature in what
+comes back must appear in those products (`check_numbers`; every figure,
+for bulletins), or the output is thrown away.
 
 Output is cached in llm_output per (kind, key) and rebuilt only when its
 inputs change (`inputs_hash`, the ids of the products it was written

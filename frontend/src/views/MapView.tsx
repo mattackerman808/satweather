@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import * as maplibregl from "maplibre-gl";
-import type { GeoJSONSource, MapGeoJSONFeature } from "maplibre-gl";
+import type { GeoJSONSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { basemapStyle, FLAT } from "../map/basemap";
 import { api, type PirepDecoded } from "../api";
 import { useLiveEvents } from "../events";
+import { byRank, fromDiscussion, fromWarning } from "../map/alerts";
 import Inspector, { type Inspect } from "../map/Inspector";
 import PlaceSearch from "../map/PlaceSearch";
 import { canHover, clearOfSheet, fitPadding } from "../narrow";
@@ -82,7 +83,7 @@ function addLayers(map: maplibregl.Map) {
   });
   map.addLayer({
     id: "hover-line", type: "line", source: "hover",
-    paint: { "line-color": "#ffffff", "line-width": 1.5, "line-opacity": 0.55 },
+    paint: { "line-color": "#ffffff", "line-width": 2, "line-opacity": 0.85 },
   });
   map.addLayer({
     id: "focus-line", type: "line", source: "focus",
@@ -143,6 +144,9 @@ export default function MapView() {
   // Phone only: the layer switches and legend fold behind a button.
   const [showLayers, setShowLayers] = useState(false);
   const [sp, setSp] = useSearchParams();
+  // What the two alert layers were last given. Clicks look features up here:
+  // the ones the map returns are clipped to a tile.
+  const alertData = useRef({ warnings: EMPTY, discussions: EMPTY });
 
   const openRef = useRef<(i: Inspect | null) => void>(() => {});
   const open = useCallback((i: Inspect | null) => {
@@ -167,6 +171,7 @@ export default function MapView() {
 
   const refreshWarnings = useMemo(() => debounced(() => {
     api.warnings().then((fc) => {
+      alertData.current.warnings = fc;
       (mapRef.current?.getSource("warnings") as GeoJSONSource | undefined)?.setData(fc);
       const m = new Map<string, Legend[number]>();
       for (const f of fc.features) {
@@ -181,6 +186,7 @@ export default function MapView() {
 
   const refreshDiscussions = useMemo(() => debounced(() => {
     api.discussions().then((fc) => {
+      alertData.current.discussions = fc;
       (mapRef.current?.getSource("discussions") as GeoJSONSource | undefined)?.setData(fc);
       setNDisc(fc.features.length);
     });
@@ -268,8 +274,9 @@ export default function MapView() {
         // Stations are fetched for the view: the set changes with zoom.
         map.on("moveend", () => refreshObsRef.current());
         // One click handler, most specific layer first: a station or a
-        // PIREP sits on top of the warning polygon it is inside. Anywhere
-        // else opens the zone forecast for that spot.
+        // PIREP sits on top of the warning polygon it is inside. Then every
+        // warning and discussion covering the spot, the top-ranked one open
+        // and the rest listed with it. Anywhere else opens the zone forecast.
         const pick = (e: maplibregl.MapMouseEvent) => {
           const hit = (ids: string[]) =>
             map.queryRenderedFeatures(e.point, { layers: ids.filter((l) => map.getLayer(l)) });
@@ -284,17 +291,15 @@ export default function MapView() {
                          decoded: typeof p.decoded === "string" ? JSON.parse(p.decoded) : p.decoded } as PirepDecoded });
           }
           const at: [number, number] = [e.lngLat.lng, e.lngLat.lat];
-          const d = hit(["disc-fill"]);
-          if (d.length) return openRef.current({ kind: "product", id: d[0].properties.product_id as number, at });
-          const w = hit(["warnings-fill"]);
-          if (!w.length) return openRef.current({ kind: "zone", lon: at[0], lat: at[1] });
-          const seen = new Map<number, MapGeoJSONFeature>();
-          w.forEach((f) => seen.set(f.properties.product_id, f));
-          const items = [...seen.values()].map((f) => ({
-            id: f.properties.product_id as number, name: f.properties.name as string,
-            color: f.properties.color as string, office: f.properties.office as string,
-          }));
-          openRef.current(items.length === 1 ? { kind: "product", id: items[0].id, at } : { kind: "products", items, at });
+          const warned = new Set(hit(["warnings-fill"]).map((f) => f.properties.key));
+          const discussed = new Set(hit(["disc-fill"]).map((f) => f.properties.product_id));
+          const { warnings, discussions } = alertData.current;
+          const here = [
+            ...warnings.features.filter((f) => warned.has(f.properties!.key)).map(fromWarning),
+            ...discussions.features.filter((f) => discussed.has(f.properties!.product_id)).map(fromDiscussion),
+          ].sort(byRank);
+          if (!here.length) return openRef.current({ kind: "zone", lon: at[0], lat: at[1] });
+          openRef.current({ kind: "product", id: here[0].id, at, alert: here[0], here });
         };
         map.on("click", (e) => {
           pick(e);
@@ -343,13 +348,15 @@ export default function MapView() {
   }, [ready, layers]);
 
   // Outline a product's polygon (and fly to it) when it is the one open.
+  const focusSeq = useRef(0); // a slow answer must not outline over a newer pick
   const showProduct = useCallback((id: number, fly: boolean) => {
     const map = mapRef.current;
     if (!map) return;
     const src = map.getSource("focus") as GeoJSONSource;
+    const n = ++focusSeq.current;
     api.product(id).then((p) => {
       const polys = p.segments.filter((s) => s.polygon).map((s) => s.polygon!);
-      src.setData({ type: "FeatureCollection",
+      if (n === focusSeq.current) src.setData({ type: "FeatureCollection",
         features: polys.map((g) => ({ type: "Feature", geometry: g, properties: {} })) });
       if (fly && polys.length) {
         const b = new maplibregl.LngLatBounds();
@@ -362,11 +369,21 @@ export default function MapView() {
   useEffect(() => {
     if (!ready) return;
     const src = mapRef.current?.getSource("focus") as GeoJSONSource | undefined;
-    if (inspect?.kind === "product") showProduct(inspect.id, false);
+    focusSeq.current++;
+    // An alert picked on the map is outlined by its own area: its product may
+    // cover others too, and zone-based ones have no polygon in the text.
+    if (inspect?.kind === "product" && inspect.alert)
+      src?.setData({ type: "Feature", geometry: inspect.alert.geometry, properties: {} });
+    else if (inspect?.kind === "product") showProduct(inspect.id, false);
     else if (inspect?.kind === "zone") showZone(null);
     else src?.setData(EMPTY);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, inspect, showProduct]);
+
+  const preview = useCallback((g: GeoJSON.Geometry | null) => {
+    (mapRef.current?.getSource("hover") as GeoJSONSource | undefined)?.setData(
+      g ? { type: "Feature", geometry: g, properties: {} } : EMPTY);
+  }, []);
 
   // The zone panel hands back its zone's outline once loaded; the clicked
   // point is drawn at once. A deep link (?at=) also brings the zone into
@@ -458,7 +475,7 @@ export default function MapView() {
         </div>
       </div>
       {inspect && (
-        <Inspector item={inspect} onClose={() => open(null)} onOpen={open} onZone={showZone}
+        <Inspector item={inspect} onClose={() => open(null)} onOpen={open} onZone={showZone} onPreview={preview}
           onShowProduct={(id) => showProduct(id, true)} />
       )}
     </div>
